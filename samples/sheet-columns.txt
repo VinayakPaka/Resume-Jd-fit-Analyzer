@@ -1,0 +1,4 @@
+Create a Google Sheet, name the tab "Applications", and put these exact headers in row 1
+(column A onwards). The workflow appends one row per evaluated candidate.
+
+Timestamp	Candidate	Email	Job Title	Fit Score	Category	Status	Matched Skills	Missing Skills	Recommendation	Draft Subject

@@ -1,0 +1,436 @@
+{
+  "name": "Resume - JD Fit Analyzer (Agentic)",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Resume - JD Fit Analyzer",
+        "formDescription": "Submit a candidate resume and a job description to get an AI-driven fit evaluation and routing decision.",
+        "formFields": {
+          "values": [
+            { "fieldLabel": "Candidate Name", "requiredField": true },
+            { "fieldLabel": "Candidate Email", "fieldType": "email", "requiredField": true },
+            { "fieldLabel": "Job Title", "requiredField": true },
+            { "fieldLabel": "Job Description", "fieldType": "textarea", "requiredField": true },
+            { "fieldLabel": "Resume Text", "fieldType": "textarea", "requiredField": true }
+          ]
+        },
+        "options": {}
+      },
+      "id": "11111111-aaaa-4001-8001-000000000001",
+      "name": "Form: New Application",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.1,
+      "position": [-220, 300],
+      "webhookId": "resume-jd-fit-analyzer-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "// DETERMINISTIC GUARD: validate inputs before spending any AI tokens.\nconst f = $input.first().json;\nconst pick = (k) => (f[k] === undefined || f[k] === null ? '' : String(f[k])).trim();\n\nconst name = pick('Candidate Name');\nconst email = pick('Candidate Email');\nconst title = pick('Job Title');\nconst jd = pick('Job Description');\nconst resume = pick('Resume Text');\n\nconst errors = [];\nif (!name) errors.push('Missing candidate name');\nif (!email || !email.includes('@')) errors.push('Invalid or missing email');\nif (!title) errors.push('Missing job title');\nif (jd.length < 40) errors.push('Job description too short (min 40 chars)');\nif (resume.length < 80) errors.push('Resume text too short (min 80 chars)');\n\nreturn [{\n  json: {\n    valid: errors.length === 0,\n    errors,\n    candidate_name: name,\n    candidate_email: email,\n    job_title: title,\n    job_description: jd,\n    resume_text: resume\n  }\n}];"
+      },
+      "id": "11111111-aaaa-4001-8001-000000000002",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+          "conditions": [
+            {
+              "id": "cond-valid",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "11111111-aaaa-4001-8001-000000000003",
+      "name": "IF Input Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "fb1", "name": "status", "value": "Rejected - Invalid Input", "type": "string" },
+            { "id": "fb2", "name": "message", "value": "=Submission could not be processed. Please correct: {{ $json.errors.join('; ') }}", "type": "string" },
+            { "id": "fb3", "name": "errors", "value": "={{ $json.errors }}", "type": "array" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "11111111-aaaa-4001-8001-000000000004",
+      "name": "Fallback: Missing Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [440, 540]
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": { "temperature": 0.2 }
+      },
+      "id": "11111111-aaaa-4001-8001-000000000010",
+      "name": "Groq Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [900, 620],
+      "credentials": {
+        "groqApi": { "id": "REPLACE_WITH_GROQ_CRED_ID", "name": "Groq account" }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are the EXTRACTOR AGENT in a hiring pipeline.\nYour only job is to read the candidate resume and the job description and convert them into clean, structured data. Do NOT score or judge the candidate here.\n\n=== RESUME TEXT ===\n{{ $json.resume_text }}\n\n=== JOB TITLE ===\n{{ $json.job_title }}\n\n=== JOB DESCRIPTION ===\n{{ $json.job_description }}\n\nExtract: the candidate's concrete skills, total years of relevant experience (best estimate as a number), highest education, and past job titles; and from the JD: the must-have skills, nice-to-have skills, minimum years required, and seniority level. Return ONLY structured JSON that matches the required schema.",
+        "hasOutputParser": true
+      },
+      "id": "11111111-aaaa-4001-8001-000000000011",
+      "name": "Agent 1: Extractor",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [560, 300]
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"resume\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"skills\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n        \"years_experience\": { \"type\": \"number\" },\n        \"education\": { \"type\": \"string\" },\n        \"past_titles\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } }\n      },\n      \"required\": [\"skills\", \"years_experience\", \"education\", \"past_titles\"]\n    },\n    \"jd\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"must_have_skills\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n        \"nice_to_have_skills\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n        \"min_years\": { \"type\": \"number\" },\n        \"seniority\": { \"type\": \"string\" }\n      },\n      \"required\": [\"must_have_skills\", \"nice_to_have_skills\", \"min_years\", \"seniority\"]\n    }\n  },\n  \"required\": [\"resume\", \"jd\"]\n}"
+      },
+      "id": "11111111-aaaa-4001-8001-000000000012",
+      "name": "Parser: Extraction",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [560, 540]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are the FIT EVALUATOR AGENT. Compare the extracted candidate profile against the job requirements and produce an objective fit assessment.\n\n=== EXTRACTED DATA (from Extractor Agent) ===\n{{ JSON.stringify($json) }}\n\nRules for scoring (0-100):\n- Weight must-have skills heavily; each missing must-have should noticeably lower the score.\n- Reward relevant years of experience meeting or exceeding the minimum.\n- Nice-to-have skills are a bonus, not a requirement.\n- Be honest and calibrated: do not inflate scores.\n\nReturn ONLY JSON matching the schema: an integer fit_score 0-100, the matched and missing must-have skills, key strengths, key gaps, a two-sentence reasoning, and a one-line recommendation.",
+        "hasOutputParser": true
+      },
+      "id": "11111111-aaaa-4001-8001-000000000013",
+      "name": "Agent 2: Fit Evaluator",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [820, 300]
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"fit_score\": { \"type\": \"number\" },\n    \"matched_skills\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"missing_skills\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"strengths\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"gaps\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"reasoning\": { \"type\": \"string\" },\n    \"recommendation\": { \"type\": \"string\" }\n  },\n  \"required\": [\"fit_score\", \"matched_skills\", \"missing_skills\", \"strengths\", \"gaps\", \"reasoning\", \"recommendation\"]\n}"
+      },
+      "id": "11111111-aaaa-4001-8001-000000000014",
+      "name": "Parser: Evaluation",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [820, 540]
+    },
+    {
+      "parameters": {
+        "jsCode": "// DETERMINISTIC ROUTING: AI gave a score; control logic decides the category,\n// status, and whether a human must approve. No AI judgement happens here.\nconst raw = $input.first().json;\nconst ev = raw.output || raw; // defensive: handle parser nesting differences\nconst v = $('Validate Input').first().json;\n\nconst score = Math.max(0, Math.min(100, Number(ev.fit_score) || 0));\n\nlet category, status;\nif (score >= 75) { category = 'Strong'; status = 'Pending Recruiter Approval'; }\nelse if (score >= 50) { category = 'Moderate'; status = 'Shortlisted - Manual Review'; }\nelse { category = 'Weak'; status = 'Archived - Auto'; }\n\nreturn [{\n  json: {\n    candidate_name: v.candidate_name,\n    candidate_email: v.candidate_email,\n    job_title: v.job_title,\n    fit_score: score,\n    category,\n    status,\n    requires_human_approval: category === 'Strong',\n    matched_skills: ev.matched_skills || [],\n    missing_skills: ev.missing_skills || [],\n    strengths: ev.strengths || [],\n    gaps: ev.gaps || [],\n    reasoning: ev.reasoning || '',\n    recommendation: ev.recommendation || '',\n    evaluated_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "11111111-aaaa-4001-8001-000000000015",
+      "name": "Categorize & Route",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1080, 300]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are the COMMUNICATION DRAFTER AGENT. Write a personalized, professional candidate-facing email based on the evaluation. Tailor the tone strictly to the category.\n\nCANDIDATE: {{ $json.candidate_name }}\nROLE: {{ $json.job_title }}\nCATEGORY: {{ $json.category }}\nFIT SCORE: {{ $json.fit_score }}\nMATCHED SKILLS: {{ $json.matched_skills.join(', ') }}\nMISSING SKILLS: {{ $json.missing_skills.join(', ') }}\nRECOMMENDATION: {{ $json.recommendation }}\n\nGuidance:\n- Strong: warm, invite to an interview, mention 1-2 specific strengths. (This draft is for recruiter review, NOT auto-sent.)\n- Moderate: encouraging, note the role is under review, no firm commitment.\n- Weak: kind and respectful rejection; include 1-2 concrete, constructive upskilling suggestions based on missing skills.\nAlso write a short internal_note for the recruiter summarizing the decision. Return ONLY JSON matching the schema.",
+        "hasOutputParser": true
+      },
+      "id": "11111111-aaaa-4001-8001-000000000016",
+      "name": "Agent 3: Email Drafter",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [1300, 300]
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"subject\": { \"type\": \"string\" },\n    \"body\": { \"type\": \"string\" },\n    \"internal_note\": { \"type\": \"string\" }\n  },\n  \"required\": [\"subject\", \"body\", \"internal_note\"]\n}"
+      },
+      "id": "11111111-aaaa-4001-8001-000000000017",
+      "name": "Parser: Email Draft",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [1300, 540]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  { "leftValue": "={{ $('Categorize & Route').item.json.category }}", "rightValue": "Strong", "operator": { "type": "string", "operation": "equals" } }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Strong"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  { "leftValue": "={{ $('Categorize & Route').item.json.category }}", "rightValue": "Moderate", "operator": { "type": "string", "operation": "equals" } }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Moderate"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  { "leftValue": "={{ $('Categorize & Route').item.json.category }}", "rightValue": "Weak", "operator": { "type": "string", "operation": "equals" } }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Weak"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "11111111-aaaa-4001-8001-000000000018",
+      "name": "Switch: Route by Category",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [1520, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "1vO8SBZOXwLc0hmgjnWO7ZwGDng4U9AMP-bI8iO3IiN0", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "gid=0", "mode": "list", "cachedResultName": "Sheet1" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $('Categorize & Route').item.json.evaluated_at }}",
+            "Candidate": "={{ $('Categorize & Route').item.json.candidate_name }}",
+            "Email": "={{ $('Categorize & Route').item.json.candidate_email }}",
+            "Job Title": "={{ $('Categorize & Route').item.json.job_title }}",
+            "Fit Score": "={{ $('Categorize & Route').item.json.fit_score }}",
+            "Category": "={{ $('Categorize & Route').item.json.category }}",
+            "Status": "={{ $('Categorize & Route').item.json.status }}",
+            "Matched Skills": "={{ $('Categorize & Route').item.json.matched_skills.join(', ') }}",
+            "Missing Skills": "={{ $('Categorize & Route').item.json.missing_skills.join(', ') }}",
+            "Recommendation": "={{ $('Categorize & Route').item.json.recommendation }}",
+            "Draft Subject": "={{ $json.output ? $json.output.subject : $json.subject }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "Timestamp", "displayName": "Timestamp", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Candidate", "displayName": "Candidate", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Email", "displayName": "Email", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Job Title", "displayName": "Job Title", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Fit Score", "displayName": "Fit Score", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Category", "displayName": "Category", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Status", "displayName": "Status", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Matched Skills", "displayName": "Matched Skills", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Missing Skills", "displayName": "Missing Skills", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Recommendation", "displayName": "Recommendation", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Draft Subject", "displayName": "Draft Subject", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "11111111-aaaa-4001-8001-000000000020",
+      "name": "Log: Strong",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1760, 80],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "REPLACE_WITH_SHEETS_CRED_ID", "name": "Google Sheets account" }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "recruiting-bot@yourcompany.com",
+        "toEmail": "recruiter@yourcompany.com",
+        "subject": "=[APPROVAL NEEDED] Strong candidate: {{ $('Categorize & Route').item.json.candidate_name }} ({{ $('Categorize & Route').item.json.fit_score }}/100) - {{ $('Categorize & Route').item.json.job_title }}",
+        "emailFormat": "html",
+        "html": "=<h2>Human-in-the-loop approval</h2>\n<p>The AI pipeline rated this candidate <b>Strong</b>. Please review and approve before the interview invite is sent.</p>\n<ul>\n  <li><b>Candidate:</b> {{ $('Categorize & Route').item.json.candidate_name }} ({{ $('Categorize & Route').item.json.candidate_email }})</li>\n  <li><b>Role:</b> {{ $('Categorize & Route').item.json.job_title }}</li>\n  <li><b>Fit score:</b> {{ $('Categorize & Route').item.json.fit_score }}/100</li>\n  <li><b>Matched:</b> {{ $('Categorize & Route').item.json.matched_skills.join(', ') }}</li>\n  <li><b>Missing:</b> {{ $('Categorize & Route').item.json.missing_skills.join(', ') }}</li>\n  <li><b>Reasoning:</b> {{ $('Categorize & Route').item.json.reasoning }}</li>\n</ul>\n<hr>\n<h3>Proposed interview-invite draft (review before sending):</h3>\n<p><b>Subject:</b> {{ $('Agent 3: Email Drafter').item.json.output.subject }}</p>\n<p>{{ $('Agent 3: Email Drafter').item.json.output.body }}</p>",
+        "options": {}
+      },
+      "id": "11111111-aaaa-4001-8001-000000000021",
+      "name": "Notify Recruiter (Approval)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1980, 80],
+      "credentials": {
+        "smtp": { "id": "REPLACE_WITH_SMTP_CRED_ID", "name": "SMTP account" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "1vO8SBZOXwLc0hmgjnWO7ZwGDng4U9AMP-bI8iO3IiN0", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "gid=0", "mode": "list", "cachedResultName": "Sheet1" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $('Categorize & Route').item.json.evaluated_at }}",
+            "Candidate": "={{ $('Categorize & Route').item.json.candidate_name }}",
+            "Email": "={{ $('Categorize & Route').item.json.candidate_email }}",
+            "Job Title": "={{ $('Categorize & Route').item.json.job_title }}",
+            "Fit Score": "={{ $('Categorize & Route').item.json.fit_score }}",
+            "Category": "={{ $('Categorize & Route').item.json.category }}",
+            "Status": "={{ $('Categorize & Route').item.json.status }}",
+            "Matched Skills": "={{ $('Categorize & Route').item.json.matched_skills.join(', ') }}",
+            "Missing Skills": "={{ $('Categorize & Route').item.json.missing_skills.join(', ') }}",
+            "Recommendation": "={{ $('Categorize & Route').item.json.recommendation }}",
+            "Draft Subject": "={{ $json.output ? $json.output.subject : $json.subject }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "Timestamp", "displayName": "Timestamp", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Candidate", "displayName": "Candidate", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Email", "displayName": "Email", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Job Title", "displayName": "Job Title", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Fit Score", "displayName": "Fit Score", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Category", "displayName": "Category", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Status", "displayName": "Status", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Matched Skills", "displayName": "Matched Skills", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Missing Skills", "displayName": "Missing Skills", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Recommendation", "displayName": "Recommendation", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Draft Subject", "displayName": "Draft Subject", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "11111111-aaaa-4001-8001-000000000022",
+      "name": "Log: Moderate",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1760, 300],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "REPLACE_WITH_SHEETS_CRED_ID", "name": "Google Sheets account" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "1vO8SBZOXwLc0hmgjnWO7ZwGDng4U9AMP-bI8iO3IiN0", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "gid=0", "mode": "list", "cachedResultName": "Sheet1" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $('Categorize & Route').item.json.evaluated_at }}",
+            "Candidate": "={{ $('Categorize & Route').item.json.candidate_name }}",
+            "Email": "={{ $('Categorize & Route').item.json.candidate_email }}",
+            "Job Title": "={{ $('Categorize & Route').item.json.job_title }}",
+            "Fit Score": "={{ $('Categorize & Route').item.json.fit_score }}",
+            "Category": "={{ $('Categorize & Route').item.json.category }}",
+            "Status": "={{ $('Categorize & Route').item.json.status }}",
+            "Matched Skills": "={{ $('Categorize & Route').item.json.matched_skills.join(', ') }}",
+            "Missing Skills": "={{ $('Categorize & Route').item.json.missing_skills.join(', ') }}",
+            "Recommendation": "={{ $('Categorize & Route').item.json.recommendation }}",
+            "Draft Subject": "={{ $json.output ? $json.output.subject : $json.subject }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "Timestamp", "displayName": "Timestamp", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Candidate", "displayName": "Candidate", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Email", "displayName": "Email", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Job Title", "displayName": "Job Title", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Fit Score", "displayName": "Fit Score", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Category", "displayName": "Category", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Status", "displayName": "Status", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Matched Skills", "displayName": "Matched Skills", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Missing Skills", "displayName": "Missing Skills", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Recommendation", "displayName": "Recommendation", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false },
+            { "id": "Draft Subject", "displayName": "Draft Subject", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true, "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "11111111-aaaa-4001-8001-000000000023",
+      "name": "Log: Weak (Archive)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1760, 520],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "REPLACE_WITH_SHEETS_CRED_ID", "name": "Google Sheets account" }
+      }
+    }
+  ],
+  "connections": {
+    "Form: New Application": {
+      "main": [[{ "node": "Validate Input", "type": "main", "index": 0 }]]
+    },
+    "Validate Input": {
+      "main": [[{ "node": "IF Input Valid?", "type": "main", "index": 0 }]]
+    },
+    "IF Input Valid?": {
+      "main": [
+        [{ "node": "Agent 1: Extractor", "type": "main", "index": 0 }],
+        [{ "node": "Fallback: Missing Input", "type": "main", "index": 0 }]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          { "node": "Agent 1: Extractor", "type": "ai_languageModel", "index": 0 },
+          { "node": "Agent 2: Fit Evaluator", "type": "ai_languageModel", "index": 0 },
+          { "node": "Agent 3: Email Drafter", "type": "ai_languageModel", "index": 0 }
+        ]
+      ]
+    },
+    "Parser: Extraction": {
+      "ai_outputParser": [[{ "node": "Agent 1: Extractor", "type": "ai_outputParser", "index": 0 }]]
+    },
+    "Agent 1: Extractor": {
+      "main": [[{ "node": "Agent 2: Fit Evaluator", "type": "main", "index": 0 }]]
+    },
+    "Parser: Evaluation": {
+      "ai_outputParser": [[{ "node": "Agent 2: Fit Evaluator", "type": "ai_outputParser", "index": 0 }]]
+    },
+    "Agent 2: Fit Evaluator": {
+      "main": [[{ "node": "Categorize & Route", "type": "main", "index": 0 }]]
+    },
+    "Categorize & Route": {
+      "main": [[{ "node": "Agent 3: Email Drafter", "type": "main", "index": 0 }]]
+    },
+    "Parser: Email Draft": {
+      "ai_outputParser": [[{ "node": "Agent 3: Email Drafter", "type": "ai_outputParser", "index": 0 }]]
+    },
+    "Agent 3: Email Drafter": {
+      "main": [[{ "node": "Switch: Route by Category", "type": "main", "index": 0 }]]
+    },
+    "Switch: Route by Category": {
+      "main": [
+        [{ "node": "Log: Strong", "type": "main", "index": 0 }],
+        [{ "node": "Log: Moderate", "type": "main", "index": 0 }],
+        [{ "node": "Log: Weak (Archive)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Log: Strong": {
+      "main": [[{ "node": "Notify Recruiter (Approval)", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "pinData": {},
+  "meta": { "templatecredsSetupCompleted": false }
+}

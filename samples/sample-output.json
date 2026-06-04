@@ -1,0 +1,63 @@
+{
+  "_note": "Illustrative end-to-end output for the 'strong_candidate' input. Exact wording will vary per model run; structure is what is guaranteed by the output parsers.",
+
+  "agent_1_extractor_output": {
+    "resume": {
+      "skills": ["Node.js", "Express", "PostgreSQL", "Docker", "Redis", "REST API design", "AWS", "CI/CD"],
+      "years_experience": 4,
+      "education": "B.Tech in Computer Science",
+      "past_titles": ["Backend Engineer", "Software Developer"]
+    },
+    "jd": {
+      "must_have_skills": ["Node.js", "REST API design", "PostgreSQL", "Docker"],
+      "nice_to_have_skills": ["AWS", "Redis", "CI/CD pipelines"],
+      "min_years": 3,
+      "seniority": "mid-level"
+    }
+  },
+
+  "agent_2_evaluator_output": {
+    "fit_score": 92,
+    "matched_skills": ["Node.js", "REST API design", "PostgreSQL", "Docker"],
+    "missing_skills": [],
+    "strengths": ["Exceeds required experience (4y vs 3y)", "All must-haves present", "Bonus AWS/Redis/CI-CD"],
+    "gaps": [],
+    "reasoning": "Candidate meets every must-have skill and exceeds the minimum experience, with several nice-to-have skills as a bonus. Strong production background aligns well with a mid-level backend role.",
+    "recommendation": "Advance to interview."
+  },
+
+  "categorize_and_route_output": {
+    "candidate_name": "Aarav Sharma",
+    "candidate_email": "aarav.sharma@example.com",
+    "job_title": "Backend Engineer (Node.js)",
+    "fit_score": 92,
+    "category": "Strong",
+    "status": "Pending Recruiter Approval",
+    "requires_human_approval": true,
+    "matched_skills": ["Node.js", "REST API design", "PostgreSQL", "Docker"],
+    "missing_skills": [],
+    "strengths": ["Exceeds required experience (4y vs 3y)", "All must-haves present"],
+    "gaps": [],
+    "reasoning": "Candidate meets every must-have skill and exceeds the minimum experience...",
+    "recommendation": "Advance to interview.",
+    "evaluated_at": "2026-06-04T10:15:00.000Z"
+  },
+
+  "agent_3_email_drafter_output": {
+    "subject": "Interview invitation — Backend Engineer (Node.js)",
+    "body": "Hi Aarav, thank you for applying for the Backend Engineer role. Your experience with Node.js, PostgreSQL, and Docker stood out, and we'd love to invite you to an interview. Please share your availability this week...",
+    "internal_note": "Strong fit (92/100), all must-haves met, exceeds experience. Recommend fast-tracking."
+  },
+
+  "final_actions": {
+    "google_sheet_row_appended": true,
+    "recruiter_approval_email_sent": true,
+    "candidate_email_auto_sent": false
+  },
+
+  "expected_routing_for_all_samples": {
+    "Aarav Sharma (strong)": "Score ~85-95 -> Strong -> Sheet + Recruiter approval email",
+    "Meera Iyer (moderate)": "Score ~50-65 -> Moderate -> Sheet (Shortlisted - Manual Review)",
+    "Rohan Verma (weak)": "Score ~10-30 -> Weak -> Sheet (Archived - Auto) + polite rejection draft stored"
+  }
+}

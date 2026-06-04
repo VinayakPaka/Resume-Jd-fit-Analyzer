@@ -1,0 +1,24 @@
+{
+  "_note": "Three example form submissions covering each routing branch. Paste the fields into the n8n Form (or use as test data).",
+  "strong_candidate": {
+    "Candidate Name": "Aarav Sharma",
+    "Candidate Email": "aarav.sharma@example.com",
+    "Job Title": "Backend Engineer (Node.js)",
+    "Job Description": "We are hiring a Backend Engineer. Must have: Node.js, REST API design, PostgreSQL, Docker, and 3+ years of experience. Nice to have: AWS, Redis, CI/CD pipelines. Seniority: mid-level.",
+    "Resume Text": "Aarav Sharma — Software Engineer with 4 years of experience building backend services. Skills: Node.js, Express, PostgreSQL, Docker, Redis, REST API design, AWS (EC2, S3), GitHub Actions CI/CD. Built and shipped 3 production microservices handling 2M requests/day. B.Tech in Computer Science. Past roles: Backend Engineer at FinPay, Software Developer at Cloudnest."
+  },
+  "moderate_candidate": {
+    "Candidate Name": "Meera Iyer",
+    "Candidate Email": "meera.iyer@example.com",
+    "Job Title": "Backend Engineer (Node.js)",
+    "Job Description": "We are hiring a Backend Engineer. Must have: Node.js, REST API design, PostgreSQL, Docker, and 3+ years of experience. Nice to have: AWS, Redis, CI/CD pipelines. Seniority: mid-level.",
+    "Resume Text": "Meera Iyer — Developer with 2 years of experience. Skills: Node.js, Express, REST APIs, MySQL, basic Git. Built a couple of internal web apps and an inventory API. B.Sc in Information Technology. Past role: Junior Developer at Brightlabs. No Docker or PostgreSQL experience yet but eager to learn."
+  },
+  "weak_candidate": {
+    "Candidate Name": "Rohan Verma",
+    "Candidate Email": "rohan.verma@example.com",
+    "Job Title": "Backend Engineer (Node.js)",
+    "Job Description": "We are hiring a Backend Engineer. Must have: Node.js, REST API design, PostgreSQL, Docker, and 3+ years of experience. Nice to have: AWS, Redis, CI/CD pipelines. Seniority: mid-level.",
+    "Resume Text": "Rohan Verma — Recent graduate interested in software. Skills: HTML, CSS, basic Python, WordPress. Built a personal portfolio website and a small school project blog. B.Com graduate, completed a 2-month web design course. No professional backend experience."
+  }
+}
